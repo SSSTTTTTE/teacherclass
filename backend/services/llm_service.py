@@ -29,11 +29,12 @@ class LLMService:
             api_key=self.api_key,
         )
 
-    async def generate_fallback_answer(self, transcript: str, material: str) -> dict:
+    async def generate_fallback_answer(self, transcript: str, material: str, detected_question: str | None = None) -> dict:
         """
         学生提问 → 教师兜底答案
 
         根据最近课堂转录提取学生提问，生成一句话兜底答案 + 可展开的详细说明。
+        如果提供 detected_question，优先将其作为学生问题提示 LLM。
 
         Returns:
             dict with keys: student_question, one_sentence_answer, detail, confidence
@@ -60,11 +61,12 @@ JSON 格式：
     "confidence": "high 或 low"
 }"""
 
+        hint = f"\n\n【已检测到的学生提问】\n{detected_question}" if detected_question else ""
         user_prompt = f"""【课堂转录（最近2分钟）】
 {transcript}
 
 【参考资料】
-{material if material else "暂无参考资料"}
+{material if material else "暂无参考资料"}{hint}
 
 请提取学生的问题并生成兜底答案。"""
 

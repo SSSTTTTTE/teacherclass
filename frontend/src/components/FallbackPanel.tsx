@@ -10,6 +10,7 @@ import { getFallbackAnswer, questionFollowup } from "../services/api";
 interface FallbackPanelProps {
   visible: boolean;
   onClose: () => void;
+  detectedQuestion?: string;
   onAnswerLoaded?: (data: { student_question: string; one_sentence_answer: string }) => void;
   onDetailExpanded?: () => void;
 }
@@ -21,7 +22,7 @@ interface FallbackData {
   confidence: string;
 }
 
-export default function FallbackPanel({ visible, onClose, onAnswerLoaded, onDetailExpanded }: FallbackPanelProps) {
+export default function FallbackPanel({ visible, onClose, detectedQuestion, onAnswerLoaded, onDetailExpanded }: FallbackPanelProps) {
   const [data, setData] = useState<FallbackData | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [question, setQuestion] = useState("");
@@ -44,7 +45,7 @@ export default function FallbackPanel({ visible, onClose, onAnswerLoaded, onDeta
     setExpanded(false);
     expandedNotified.current = false;
 
-    getFallbackAnswer()
+    getFallbackAnswer(detectedQuestion)
       .then((res) => {
         const answerData = {
           student_question: res.student_question,

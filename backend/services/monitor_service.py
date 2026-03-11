@@ -436,6 +436,13 @@ class MonitorService:
         if not appended:
             return
 
+        # 广播实时转录文本
+        if self._loop:
+            asyncio.run_coroutine_threadsafe(
+                self._broadcast_alert({"type": "transcript_update", "text": alert_text, "timestamp": timestamp}),
+                self._loop,
+            )
+
         # 学生提问检测（快速预检，LLM 精确识别在 question_router 中）
         if self._is_question_sentence(alert_text) and self._loop:
             import time
@@ -474,17 +481,30 @@ class MonitorService:
             self._last_asr_text = cleaned
 
             appended_any = False
+            partial_text = None
             if is_final:
                 self._partial_line = None
                 appended_any = self._append_entry_locked(timestamp, cleaned)
             elif self._is_meaningful_text(cleaned) and not self._is_near_duplicate_locked(cleaned):
                 self._partial_line = (timestamp, cleaned)
+                partial_text = cleaned
 
             if appended_any:
                 self._flush_transcript_file()
                 alert_text = cleaned
                 do_question_check = True
                 self._schedule_summary_locked()
+
+        if do_question_check and self._loop:
+            asyncio.run_coroutine_threadsafe(
+                self._broadcast_alert({"type": "transcript_update", "text": alert_text, "is_final": True, "timestamp": timestamp}),
+                self._loop,
+            )
+        elif partial_text and self._loop:
+            asyncio.run_coroutine_threadsafe(
+                self._broadcast_alert({"type": "transcript_update", "text": partial_text, "is_final": False, "timestamp": timestamp}),
+                self._loop,
+            )
 
         if do_question_check and self._is_question_sentence(alert_text) and self._loop:
             import time

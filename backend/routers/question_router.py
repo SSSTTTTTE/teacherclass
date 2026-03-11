@@ -20,6 +20,10 @@ class HistoryItem(BaseModel):
     content: str
 
 
+class AnswerRequest(BaseModel):
+    detected_question: str | None = None
+
+
 class FollowupRequest(BaseModel):
     student_question: str
     one_sentence_answer: str
@@ -34,18 +38,20 @@ class StatusChatRequest(BaseModel):
 
 
 @router.post("/question/answer")
-async def get_fallback_answer():
+async def get_fallback_answer(request: AnswerRequest | None = None):
     """
     学生提问兜底答案接口
-    - 读取最近 2 分钟的课堂转录
+    - 如果前端传入 detected_question，直接以该文本为上下文提示 LLM
+    - 否则读取最近 2 分钟的课堂转录
     - 调用 LLM 提取学生问题并生成一句话兜底答案
     - 返回：student_question, one_sentence_answer, detail, confidence
     """
     try:
+        detected_q = (request.detected_question or "").strip() if request else ""
         recent_transcript = transcript_service.get_recent_transcript(minutes=2)
         class_material = transcript_service.get_class_material()
 
-        if not recent_transcript:
+        if not recent_transcript and not detected_q:
             return {
                 "status": "warning",
                 "student_question": "暂无课堂记录",
@@ -56,7 +62,8 @@ async def get_fallback_answer():
 
         result = await llm_service.generate_fallback_answer(
             transcript=recent_transcript,
-            material=class_material
+            material=class_material,
+            detected_question=detected_q or None,
         )
 
         return {"status": "success", **result}

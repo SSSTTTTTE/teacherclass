@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getSettings, saveSettings } from "../services/api";
+import { getSettings, saveSettings, validateSeedAsr, restartBackend } from "../services/api";
 import {
   DEFAULT_UI_STYLE_SETTINGS,
   applyUiStyleSettings,
@@ -54,10 +54,29 @@ const ENV_SECTIONS: Array<{ title: string; fields: EnvFieldConfig[] }> = [
   {
     title: "Seed-ASR",
     fields: [
-      { key: "SEED_ASR_APP_KEY", label: "Seed APP Key", type: "password" },
-      { key: "SEED_ASR_ACCESS_KEY", label: "Seed Access Key", type: "password" },
-      { key: "SEED_ASR_RESOURCE_ID", label: "Seed Resource ID", placeholder: "volc.seedasr.sauc.duration" },
-      { key: "SEED_ASR_WS_URL", label: "Seed WebSocket URL", placeholder: "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async" },
+      { key: "SEED_ASR_APP_KEY", label: "APP ID (X-Api-App-Key)", type: "password", placeholder: "火山引擎控制台 APP ID" },
+      { key: "SEED_ASR_ACCESS_KEY", label: "Access Token (X-Api-Access-Key)", type: "password", placeholder: "火山引擎控制台 Access Token" },
+      {
+        key: "SEED_ASR_RESOURCE_ID",
+        label: "Resource ID (X-Api-Resource-Id)",
+        type: "select",
+        options: [
+          { label: "豆包 2.0 小时版 (volc.seedasr.sauc.duration)", value: "volc.seedasr.sauc.duration" },
+          { label: "豆包 2.0 并发版 (volc.seedasr.sauc.concurrent)", value: "volc.seedasr.sauc.concurrent" },
+          { label: "豆包 1.0 小时版 (volc.bigasr.sauc.duration)", value: "volc.bigasr.sauc.duration" },
+          { label: "豆包 1.0 并发版 (volc.bigasr.sauc.concurrent)", value: "volc.bigasr.sauc.concurrent" },
+        ],
+      },
+      {
+        key: "SEED_ASR_WS_URL",
+        label: "WebSocket 接口地址",
+        type: "select",
+        options: [
+          { label: "双向流式优化版 bigmodel_async（推荐）", value: "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async" },
+          { label: "双向流式 bigmodel", value: "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel" },
+          { label: "流式输入 bigmodel_nostream（高准确率）", value: "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream" },
+        ],
+      },
     ],
   },
   {
@@ -77,6 +96,11 @@ function createEmptyEnvValues() {
   return Object.fromEntries(ALL_ENV_KEYS.map((key) => [key, ""])) as Record<string, string>;
 }
 
+const SECTION_COMMENT_LINES = new Set([
+  ...ENV_SECTIONS.map((s) => `# ${s.title}`),
+  "# 其他原始配置",
+]);
+
 function parseEnvContent(content: string) {
   const values = createEmptyEnvValues();
   const extras: string[] = [];
@@ -88,6 +112,8 @@ function parseEnvContent(content: string) {
     }
 
     if (line.trimStart().startsWith("#")) {
+      // Skip section-title comments to prevent accumulation on each save
+      if (SECTION_COMMENT_LINES.has(line.trim())) continue;
       extras.push(line);
       continue;
     }
@@ -143,6 +169,8 @@ export default function SettingsPanel({ visible, onClose, onSaved }: SettingsPan
   const [extraContent, setExtraContent] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [validating, setValidating] = useState(false);
+  const [validateResult, setValidateResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [path, setPath] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [styleSettings, setStyleSettings] = useState<UiStyleSettings>(DEFAULT_UI_STYLE_SETTINGS);
@@ -193,12 +221,33 @@ export default function SettingsPanel({ visible, onClose, onSaved }: SettingsPan
       const res = await saveSettings(buildEnvContent(envValues, extraContent));
       saveUiStyleSettings(styleSettings);
       applyUiStyleSettings(styleSettings);
+      // Trigger backend reload so new .env values take effect
+      try { await restartBackend(); } catch { /* non-critical */ }
       onSaved(res.message);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存失败");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleValidateSeedAsr = async () => {
+    setValidating(true);
+    setValidateResult(null);
+    setError(null);
+    try {
+      const res = await validateSeedAsr({
+        app_key: envValues["SEED_ASR_APP_KEY"] || "",
+        access_key: envValues["SEED_ASR_ACCESS_KEY"] || "",
+        resource_id: envValues["SEED_ASR_RESOURCE_ID"] || "",
+        ws_url: envValues["SEED_ASR_WS_URL"] || "",
+      });
+      setValidateResult({ ok: true, msg: res.message });
+    } catch (err) {
+      setValidateResult({ ok: false, msg: err instanceof Error ? err.message : "验证失败" });
+    } finally {
+      setValidating(false);
     }
   };
 
@@ -262,6 +311,22 @@ export default function SettingsPanel({ visible, onClose, onSaved }: SettingsPan
                     </label>
                   ))}
                 </div>
+                {section.title === "Seed-ASR" && (
+                  <div className="mt-3 flex flex-col gap-1.5">
+                    <button
+                      onClick={handleValidateSeedAsr}
+                      disabled={validating || saving}
+                      className="self-start rounded-lg bg-white/8 px-3 py-1 text-xs text-white/70 transition hover:bg-white/14 hover:text-white disabled:opacity-50"
+                    >
+                      {validating ? "验证中..." : "验证 Seed-ASR 凭证"}
+                    </button>
+                    {validateResult && (
+                      <p className={`text-[10px] ${validateResult.ok ? "text-green-300" : "text-red-300"}`}>
+                        {validateResult.ok ? "✓ " : "✗ "}{validateResult.msg}
+                      </p>
+                    )}
+                  </div>
+                )}
               </section>
             ))}
 

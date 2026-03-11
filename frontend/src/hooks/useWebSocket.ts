@@ -14,12 +14,22 @@ export interface QuestionEvent {
   confidence: "high" | "low";
 }
 
+/** 实时转录更新事件 */
+export interface TranscriptUpdateEvent {
+  type: "transcript_update";
+  text: string;
+  timestamp: string;
+  is_final?: boolean;
+}
+
 const WS_URL = "ws://127.0.0.1:8765/api/ws/alerts";
 
 export function useWebSocket() {
   const [isConnected, setIsConnected] = useState(false);
   const [lastQuestion, setLastQuestion] = useState<QuestionEvent | null>(null);
   const [questionActive, setQuestionActive] = useState(false);
+  const [lastTranscript, setLastTranscript] = useState<string>("");
+  const [partialTranscript, setPartialTranscript] = useState<string>("");
   const wsRef = useRef<WebSocket | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const shouldReconnectRef = useRef(false);
@@ -45,11 +55,18 @@ export function useWebSocket() {
 
     ws.onmessage = (event) => {
       try {
-        const data = JSON.parse(event.data) as QuestionEvent;
+        const data = JSON.parse(event.data) as QuestionEvent | TranscriptUpdateEvent;
         if (data.type === "question_detected") {
           console.log("[WS] 检测到学生提问:", data);
           setLastQuestion(data);
           setQuestionActive(true);
+        } else if (data.type === "transcript_update") {
+          if (data.is_final) {
+            setLastTranscript(data.text);
+            setPartialTranscript("");
+          } else {
+            setPartialTranscript(data.text);
+          }
         }
       } catch {
         // pong 或其他非 JSON 消息忽略
@@ -80,6 +97,8 @@ export function useWebSocket() {
     wsRef.current?.close();
     wsRef.current = null;
     setIsConnected(false);
+    setLastTranscript("");
+    setPartialTranscript("");
   }, []);
 
   /** 关闭提问卡片 */
@@ -97,6 +116,8 @@ export function useWebSocket() {
     isConnected,
     lastQuestion,
     questionActive,
+    lastTranscript,
+    partialTranscript,
     connect,
     disconnect,
     dismissQuestion,

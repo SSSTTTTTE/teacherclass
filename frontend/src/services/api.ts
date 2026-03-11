@@ -60,14 +60,18 @@ export async function resumeMonitor(): Promise<{ status: string; message: string
 /**
  * 获取学生提问的兜底答案
  */
-export async function getFallbackAnswer(): Promise<{
+export async function getFallbackAnswer(detectedQuestion?: string): Promise<{
   status: string;
   student_question: string;
   one_sentence_answer: string;
   detail: string;
   confidence: string;
 }> {
-  const res = await fetch(`${API_BASE}/question/answer`, { method: "POST" });
+  const res = await fetch(`${API_BASE}/question/answer`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ detected_question: detectedQuestion ?? null }),
+  });
   if (!res.ok) throw new Error("获取兜底答案失败");
   return res.json();
 }
@@ -232,6 +236,33 @@ export async function saveSettings(content: string): Promise<{
   if (!res.ok) {
     const err = await res.json();
     throw new Error(err.detail || "保存设置失败");
+  }
+  return res.json();
+}
+
+export async function validateSeedAsr(payload: {
+  app_key: string;
+  access_key: string;
+  resource_id: string;
+  ws_url: string;
+}): Promise<{ status: string; message: string }> {
+  const res = await fetch(`${API_BASE}/settings/validate_seed_asr`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || "验证失败");
+  }
+  return res.json();
+}
+
+export async function restartBackend(): Promise<{ status: string; message: string }> {
+  const res = await fetch(`${API_BASE}/settings/restart_backend`, { method: "POST" });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || "重启失败");
   }
   return res.json();
 }

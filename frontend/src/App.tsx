@@ -59,7 +59,7 @@ function MainApp() {
   const [activeCourseName, setActiveCourseName] = useState("");
 
   // WebSocket 连接
-  const { lastQuestion, questionActive, connect, disconnect, dismissQuestion } =
+  const { lastQuestion, questionActive, lastTranscript, partialTranscript, connect, disconnect, dismissQuestion } =
     useWebSocket();
 
   useEffect(() => {
@@ -82,6 +82,7 @@ function MainApp() {
   // ---- 停止监听 ----
   const handleStopMonitor = useCallback(async () => {
     setIsLoading(true);
+    addToast("正在生成课堂报告，请稍候...", "info");
     try {
       const res = await stopMonitor();
       disconnect();
@@ -141,10 +142,15 @@ function MainApp() {
 
   const handleStartMonitorConfirm = useCallback(
     async ({ courseName, materialFilename }: { courseName: string; materialFilename: string | null }) => {
-      const res = await startMonitor({
-        course_name: courseName,
-        material_filename: materialFilename,
-      });
+      try {
+        await startMonitor({
+          course_name: courseName,
+          material_filename: materialFilename,
+        });
+      } catch (err) {
+        addToast(`启动失败: ${err instanceof Error ? err.message : "未知错误"}`, "error");
+        return;
+      }
       // 开始监听时清空上次时间轴
       clearTimeline().catch(() => {/* 静默失败 */});
       connect();
@@ -207,6 +213,8 @@ function MainApp() {
           isPaused={isPaused}
           isLoading={isLoading}
           courseName={activeCourseName}
+          lastTranscript={lastTranscript}
+          partialTranscript={partialTranscript}
           onStartMonitor={handleOpenStartMonitor}
           onStopMonitor={handleStopMonitor}
           onPauseResume={handlePauseResume}
@@ -234,6 +242,7 @@ function MainApp() {
       <FallbackPanel
         visible={showFallbackPanel}
         onClose={handleCloseFallback}
+        detectedQuestion={lastQuestion?.text}
         onAnswerLoaded={({ student_question, one_sentence_answer }) => {
           const timestamp = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
           addTimelineNode({

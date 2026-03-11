@@ -15,6 +15,10 @@ interface ToolBarProps {
   isLoading: boolean;
   /** 当前课程名 */
   courseName: string;
+  /** 最新实时转录文本 */
+  lastTranscript: string;
+  /** 当前正在识别中的 partial 文本 */
+  partialTranscript?: string;
   /** 点击开始监听 */
   onStartMonitor: () => void;
   /** 点击停止监听 */
@@ -35,6 +39,8 @@ export default function ToolBar({
   isMonitoring,
   isPaused,
   isLoading,
+  lastTranscript,
+  partialTranscript = "",
   onStartMonitor,
   onStopMonitor,
   onPauseResume,
@@ -55,7 +61,12 @@ export default function ToolBar({
         const win = getCurrentWindow();
 
         const width = 320;
-        const height = showMore ? 210 : 80;
+        let height: number;
+        if (showMore) {
+          height = isMonitoring ? 320 : 290;
+        } else {
+          height = isMonitoring ? 160 : 80;
+        }
 
         await win.setSize(new LogicalSize(width, height));
       } catch {
@@ -64,12 +75,10 @@ export default function ToolBar({
     })();
   }, [isMonitoring, showMore]);
 
-  /** 触发文件选择 */
   const handleUploadClick = () => {
     fileInputRef.current?.click();
   };
 
-  /** 文件选中后上传 */
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -86,7 +95,7 @@ export default function ToolBar({
       if (!res.ok) throw new Error("上传失败");
       onMaterialUploaded();
     } catch {
-      // 上传失败静默处理，刷新列表
+      // 上传失败静默处理
     } finally {
       setUploading(false);
     }
@@ -94,7 +103,6 @@ export default function ToolBar({
 
   return (
     <div className="relative flex flex-col gap-1 px-2 pb-2">
-      {/* 隐藏的文件选择器 */}
       <input
         ref={fileInputRef}
         type="file"
@@ -142,9 +150,9 @@ export default function ToolBar({
             <button
               onClick={onStopMonitor}
               disabled={isLoading}
-              className="col-span-2 flex h-7 items-center justify-center rounded-[calc(var(--window-radius)+3px)] border border-red-400/25 bg-red-500/16 text-[11px] font-medium text-red-100 transition hover:bg-red-500/26"
+              className="col-span-2 flex h-7 items-center justify-center rounded-[calc(var(--window-radius)+3px)] border border-red-400/25 bg-red-500/16 text-[11px] font-medium text-red-100 transition hover:bg-red-500/26 disabled:opacity-60"
             >
-              ⏹ 结束
+              {isLoading ? "正在生成报告..." : "⏹ 结束"}
             </button>
 
             <button
@@ -153,6 +161,26 @@ export default function ToolBar({
             >
               {showMore ? "收起" : "⚙️"}
             </button>
+          </div>
+
+          {/* 实时语音转录区域 */}
+          <div className="mt-1 rounded-[calc(var(--window-radius)+2px)] border border-white/8 bg-black/20 px-2.5 py-2 min-h-[68px]">
+            <div className="mb-1 flex items-center gap-1">
+              <span className={`h-1.5 w-1.5 rounded-full ${isPaused ? "bg-white/30" : "bg-green-400 animate-pulse"}`} />
+              <span className="text-[9px] text-white/40 tracking-wide">实时转录</span>
+            </div>
+            {(lastTranscript || partialTranscript) ? (
+              <p className="text-[11px] leading-relaxed text-white/80 line-clamp-3">
+                {lastTranscript}
+                {partialTranscript && (
+                  <span className="text-white/45">{lastTranscript ? " " : ""}{partialTranscript}</span>
+                )}
+              </p>
+            ) : (
+              <p className="text-[10px] text-white/25 italic">
+                {isPaused ? "已暂停" : "等待语音输入..."}
+              </p>
+            )}
           </div>
         </>
       )}
