@@ -1,0 +1,28 @@
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+backend/.venv/
+
+# Node / frontend build artifacts
+node_modules/
+frontend/node_modules/
+dist/
+
+# Local environment and secrets
+.env
+.env.*
+backend/.env
+
+# Runtime data and logs
+data/
+*.log
+
+# Editor / OS
+.idea/
+.vscode/
